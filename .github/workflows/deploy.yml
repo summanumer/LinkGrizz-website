@@ -1,0 +1,86 @@
+name: Deploy LinkGrizz to WP-Arena
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: linkgrizz-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out website
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Upload website via explicit FTPS
+        env:
+          FTP_HOST: ${{ secrets.FTP_HOST }}
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import os
+          import re
+          import subprocess
+          from pathlib import Path
+          from urllib.parse import quote
+
+          required = ("FTP_HOST", "FTP_USERNAME", "FTP_PASSWORD")
+          missing = [name for name in required if not os.environ.get(name)]
+          if missing:
+              print("::warning::Deployment not configured. Add repository Actions secrets: " + ", ".join(missing))
+              raise SystemExit(1 if os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch" else 0)
+
+          host = os.environ["FTP_HOST"].strip()
+          if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.-]*", host):
+              raise SystemExit("FTP_HOST must be the hosting server hostname or IPv4 address, without a scheme, port, or path.")
+
+          # IMPORTANT: The FTP account must be restricted to public_html/linkgrizz.
+          # The FTP login directory is the destination, so no other remote path is used.
+          tracked = subprocess.check_output(["git", "ls-files", "-z"]).decode("utf-8").split("\\0")
+          website_files = []
+          for name in tracked:
+              if not name:
+                  continue
+              path = Path(name)
+              if any(part.startswith(".") for part in path.parts):
+                  continue
+              if path.is_symlink() or not path.is_file():
+                  continue
+              is_root_page = len(path.parts) == 1 and (path.suffix == ".html" or name in {"robots.txt", "sitemap.xml"})
+              is_asset = path.parts[0] == "assets"
+              if is_root_page or is_asset:
+                  website_files.append(path)
+
+          if Path("index.html") not in website_files or Path("assets/style.css") not in website_files:
+              raise SystemExit("Required website files are missing; refusing to deploy.")
+
+          # Assets go first, homepage last. Never delete remote files.
+          website_files.sort(key=lambda p: (p == Path("index.html"), p.parts[0] != "assets", p.as_posix()))
+          credentials = os.environ["FTP_USERNAME"] + ":" + os.environ["FTP_PASSWORD"]
+          for path in website_files:
+              relative = path.as_posix()
+              print("Uploading " + relative, flush=True)
+              subprocess.run([
+                  "curl", "--disable", "--silent", "--show-error", "--fail",
+                  "--proto", "=ftp", "--ssl-reqd",
+                  "--connect-timeout", "20", "--max-time", "120", "--retry", "2",
+                  "--ftp-create-dirs", "--user", credentials,
+                  "--upload-file", relative,
+                  "ftp://" + host + ":21/" + quote(relative, safe="/"),
+              ], check=True)
+
+          print("Uploaded " + str(len(website_files)) + " website files.")
+          PY
