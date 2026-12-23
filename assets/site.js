@@ -1,7 +1,5 @@
-// Change these URLs once the SaaS is ready; no customer data is sent to this website.
-const LINKGRIZZ = { supportEmail: 'support@xponent99.com', appLogin: '', appSignup: '' };
-document.querySelectorAll('[data-app-login]').forEach(a=>{if(LINKGRIZZ.appLogin)a.href=LINKGRIZZ.appLogin;});
-document.querySelectorAll('[data-app-signup]').forEach(a=>{if(LINKGRIZZ.appSignup)a.href=LINKGRIZZ.appSignup;});
+// The public marketing site uses an email-based contact form.
+const LINKGRIZZ = { supportEmail: 'support@xponent99.com' };
 document.querySelectorAll('[data-email]').forEach(a=>{a.href='mailto:'+LINKGRIZZ.supportEmail;a.textContent=LINKGRIZZ.supportEmail;});
 const menu=document.querySelector('.menu'), nav=document.querySelector('.navlinks');
 if(menu&&nav){menu.addEventListener('click',()=>{const open=menu.getAttribute('aria-expanded')==='true';menu.setAttribute('aria-expanded',String(!open));nav.classList.toggle('open',!open);});nav.addEventListener('click',e=>{if(e.target.closest('a')){menu.setAttribute('aria-expanded','false');nav.classList.remove('open');}});}
