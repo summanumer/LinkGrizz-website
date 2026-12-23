@@ -86,3 +86,17 @@ jobs:
 
           print("Uploaded " + str(len(website_files)) + " website files.")
           PY
+
+      - name: Diagnose FTPS certificate hostnames (no credentials)
+        if: failure()
+        shell: bash
+        run: |
+          # Only public provider endpoints; never transmit FTP credentials.
+          for host in ftp.stackcp.com ftp.gb.stackcp.com ftp.us.stackcp.com ftp.sg.stackcp.com wordpressftp.stackcp.com; do
+            if output=$(timeout 12 openssl s_client -starttls ftp -connect "$host:21" -servername "$host" -verify_hostname "$host" -verify_return_error -brief </dev/null 2>&1) && grep -q 'Verification: OK' <<<"$output"; then
+              echo "$host: TLS certificate verified"
+            else
+              echo "$host: TLS verification failed or connection unavailable"
+            fi
+          done
+          echo "A verified certificate does not confirm that your account is hosted in that region. Confirm the correct endpoint with WP-Arena before changing FTP_HOST."
