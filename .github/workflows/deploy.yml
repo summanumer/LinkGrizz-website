@@ -49,7 +49,7 @@ jobs:
 
           # IMPORTANT: The FTP account must be restricted to public_html/linkgrizz.
           # The FTP login directory is the destination, so no other remote path is used.
-          tracked = subprocess.check_output(["git", "ls-files", "-z"]).decode("utf-8").split("\\0")
+          tracked = subprocess.check_output(["git", "ls-files", "-z"]).decode("utf-8").split(chr(0))
           website_files = []
           for name in tracked:
               if not name:
@@ -73,14 +73,16 @@ jobs:
           for path in website_files:
               relative = path.as_posix()
               print("Uploading " + relative, flush=True)
-              subprocess.run([
+              result = subprocess.run([
                   "curl", "--disable", "--silent", "--show-error", "--fail",
                   "--proto", "=ftp", "--ssl-reqd",
                   "--connect-timeout", "20", "--max-time", "120", "--retry", "2",
                   "--ftp-create-dirs", "--user", credentials,
                   "--upload-file", relative,
                   "ftp://" + host + ":21/" + quote(relative, safe="/"),
-              ], check=True)
+              ], check=False)
+              if result.returncode != 0:
+                  raise SystemExit("FTPS upload failed for " + relative + ". Check hosting settings and credentials.")
 
           print("Uploaded " + str(len(website_files)) + " website files.")
           PY
